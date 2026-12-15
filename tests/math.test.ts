@@ -8,8 +8,10 @@ import {
   WINTER_325PR_ZONE_RATES_PCT,
   computePeni44Fz,
   computeDecree1042ContractorFine,
+  computeDecree1042NonMonetaryFine,
   computeSmrLaborCost2026,
   grossUpSalaryNdfl2026,
+  VACATION_RESERVE_RATE_2026,
 } from '../src/index.js';
 
 describe('ndsVsUsn (2026 VAT 22% vs USN 0%/5%/7%)', () => {
@@ -166,6 +168,34 @@ describe('penalties44fz (44-FZ / Decree 1042 / Decree 783 / Art. 333)', () => {
     assert.equal(res.art333ReductionLikely, true); // 182.5% >> 32%
   });
 
+  it('defaults to zero fixed fine for pure delay at 14% CBR rate and supports p. 6 non-monetary fines', () => {
+    const pureDelay = computePeni44Fz({
+      mode: '44fz_contractor',
+      contractPriceRub: 25_000_000,
+      executedAmountRub: 15_000_000,
+      delayDays: 18,
+      cbrKeyRatePct: 14,
+    });
+    assert.equal(pureDelay.penaltyRub, 84_000);
+    assert.equal(pureDelay.fixedFineRub, 0);
+    assert.equal(pureDelay.totalSanctionsRub, 84_000);
+
+    assert.equal(computeDecree1042NonMonetaryFine(2_000_000).fineRub, 1_000);
+    assert.equal(computeDecree1042NonMonetaryFine(25_000_000).fineRub, 5_000);
+    assert.equal(computeDecree1042NonMonetaryFine(80_000_000).fineRub, 10_000);
+    assert.equal(computeDecree1042NonMonetaryFine(150_000_000).fineRub, 100_000);
+
+    const nonMon = computePeni44Fz({
+      mode: '44fz_contractor',
+      contractPriceRub: 80_000_000,
+      executedAmountRub: 60_000_000,
+      delayDays: 10,
+      cbrKeyRatePct: 14,
+      fixedFineMode: 'non_monetary',
+    });
+    assert.equal(nonMon.fixedFineRub, 10_000);
+  });
+
   it('does NOT flag Art. 333 reduction when contractual cap already keeps penalty below 2x CBR benchmark', () => {
     const res = computePeni44Fz({
       mode: 'commercial',
@@ -205,10 +235,10 @@ describe('smrLaborCost2026 (OKVED 41-43 30% MSP reform & progressive NDFL)', () 
     assert.ok(b5.effectiveNdflRatePct > 19.5);
   });
 
-  it('computes 2026 30% contributions and positive delta vs 2025 MSP 15% tariff', () => {
+  it('computes 2026 30% contributions and positive delta vs 2025 MSP 15% tariff without 13-month double-counting', () => {
     const res = computeSmrLaborCost2026({
       netSalaryMonthlyRub: 120_000,
-      injuryRatePct: 1.2,
+      injuryRatePct: 0.9,
       includeVacationReserve: true,
       ppeMonthlyRub: 3_500,
       toolsMonthlyRub: 4_500,
@@ -220,9 +250,24 @@ describe('smrLaborCost2026 (OKVED 41-43 30% MSP reform & progressive NDFL)', () 
       crewSize: 10,
     });
     assert.ok(res.contributions2026Rub > res.contributions2025MspRub);
-    assert.ok(res.mspCancellationDeltaMonthlyRub > 15_000);
+    // Exact 12-month payroll delta: 15,640.66 RUB/mo (no 13th-month double count via vacation reserve)
+    assert.equal(res.mspCancellationDeltaMonthlyRub, Math.round((res.contributions2026Rub - res.contributions2025MspRub) * 100) / 100);
+    assert.ok(res.mspCancellationDeltaMonthlyRub > 15_600 && res.mspCancellationDeltaMonthlyRub < 15_700);
+    assert.equal(
+      res.crewMspCancellationDeltaAnnualRub,
+      Math.round((res.contributions2026Rub - res.contributions2025MspRub) * 10 * 12 * 100) / 100
+    );
+    assert.ok(Math.abs(VACATION_RESERVE_RATE_2026 - 28 / 323) < 1e-12);
     assert.ok(res.realHourlyCostRub > res.naiveHourlyRateRub * 1.5);
     assert.equal(res.crewMonthlyCostRub, Math.round(res.totalMonthlyCostPerWorkerRub * 10 * 100) / 100);
+
+    // High salary above 2025 & 2026 ЕПБ caps 2025 MSP 1.5xMROT slice cleanly
+    const highSal = computeSmrLaborCost2026({
+      netSalaryMonthlyRub: 300_000,
+      injuryRatePct: 0.9,
+      crewSize: 1,
+    });
+    assert.ok(highSal.contributions2026Rub > highSal.contributions2025MspRub);
   });
 
   it('handles zero salary safely without NaN', () => {

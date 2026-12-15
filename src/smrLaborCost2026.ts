@@ -1,16 +1,18 @@
 /**
  * 2026 RF Construction SMR Worker Real Hourly Labor Cost Calculator.
  * Accounts for:
- *  - Cancellation of MSP 15% reduced social contribution rate -> 30% for construction OKVED 41–43 in 2026
- *  - 2026 Unified Contribution Base (ЕПБ = 2,979,000 RUB/year; 15.1% above) + Injury Insurance (НС и ПЗ)
+ *  - Cancellation of MSP 15% reduced social contribution rate -> 30% for construction OKVED 41–43 in 2026 (ФЗ № 425-ФЗ, Распоряжение № 4125-р)
+ *  - 2026 Unified Contribution Base (ЕПБ = 2,979,000 RUB/year, ПП РФ № 1705; 15.1% above) + Injury Insurance (НС и ПЗ, default 0.9% for OKVED 41.20)
  *  - 2026 Progressive NDFL gross-up (all 5 tiers: 13%/15%/18%/20%/22%, art. 224 RF Tax Code)
- *  - Mandatory 28-day vacation reserve (with social contributions)
- *  - Direct monthly overheads: PPE/workwear, tools/consumables, shift/per-diem allowances, other
+ *  - Mandatory 28-day vacation reserve (28 / 323 ≈ 8.67% per ст. 112, 120 ТК РФ + social contributions)
+ *  - Direct monthly overheads: PPE/workwear, tools/consumables, non-taxable shift/accommodation allowances (ст. 217, 422 НК РФ), other
  */
 
 export const MROT_2026_RUB = 27_093;
 export const MROT_2025_RUB = 22_440;
 export const UNIFIED_CONTRIB_BASE_2026_RUB = 2_979_000;
+export const UNIFIED_CONTRIB_BASE_2025_RUB = 2_759_000;
+export const VACATION_RESERVE_RATE_2026 = 28 / 323;
 
 export interface SmrLaborCost2026Input {
   netSalaryMonthlyRub: number;
@@ -101,14 +103,14 @@ export function grossUpSalaryNdfl2026(netMonthlyRub: number): {
 
 export function computeSmrLaborCost2026(input: SmrLaborCost2026Input): SmrLaborCost2026Result {
   const netSalaryMonthlyRub = round2(clamp(input.netSalaryMonthlyRub, 0, 5_000_000, 120_000));
-  const injuryRatePct = clamp(input.injuryRatePct ?? 1.2, 0, 10, 1.2);
+  const injuryRatePct = clamp(input.injuryRatePct ?? 0.9, 0, 10, 0.9);
   const includeVacationReserve = input.includeVacationReserve !== false;
   const ppeMonthlyRub = round2(clamp(input.ppeMonthlyRub ?? 3_500, 0, 500_000, 3_500));
   const toolsMonthlyRub = round2(clamp(input.toolsMonthlyRub ?? 4_500, 0, 500_000, 4_500));
   const shiftAllowanceMonthlyRub = round2(clamp(input.shiftAllowanceMonthlyRub ?? 0, 0, 1_000_000, 0));
   const otherMonthlyRub = round2(clamp(input.otherMonthlyRub ?? 2_000, 0, 500_000, 2_000));
   const shiftHours = clamp(input.shiftHours ?? 10, 1, 24, 10);
-  const workDaysPerMonth = clamp(input.workDaysPerMonth ?? 22, 1, 31, 22);
+  const workDaysPerMonth = clamp(input.workDaysPerMonth ?? 26, 1, 31, 26);
   const utilizationFactor = clamp(input.utilizationFactor ?? 0.9, 0.3, 1.0, 0.9);
   const crewSize = Math.round(clamp(input.crewSize ?? 10, 1, 10_000, 10));
 
@@ -125,24 +127,31 @@ export function computeSmrLaborCost2026(input: SmrLaborCost2026Input): SmrLaborC
   const contributions2026Rub = round2(base2026 + injuryRub);
 
   const mspThreshold2025 = MROT_2025_RUB * 1.5;
-  const base2025 =
-    grossMonthlyRub <= mspThreshold2025
-      ? grossMonthlyRub * 0.3
-      : mspThreshold2025 * 0.3 + (grossMonthlyRub - mspThreshold2025) * 0.15;
+  const epbMonthly2025 = UNIFIED_CONTRIB_BASE_2025_RUB / 12;
+  let base2025 = 0;
+  if (grossMonthlyRub <= mspThreshold2025) {
+    base2025 = grossMonthlyRub * 0.3;
+  } else if (grossMonthlyRub <= epbMonthly2025) {
+    base2025 = mspThreshold2025 * 0.3 + (grossMonthlyRub - mspThreshold2025) * 0.15;
+  } else {
+    const epbShare2025 = epbMonthly2025 / grossMonthlyRub;
+    base2025 =
+      mspThreshold2025 * epbShare2025 * 0.3 +
+      mspThreshold2025 * (1 - epbShare2025) * 0.151 +
+      (grossMonthlyRub - mspThreshold2025) * 0.15;
+  }
   const contributions2025MspRub = round2(base2025 + injuryRub);
 
-  const vacationRate = 28 / (365 - 28);
+  const vacationRate = VACATION_RESERVE_RATE_2026;
   const effContrib2026 =
     grossMonthlyRub > 0 ? contributions2026Rub / grossMonthlyRub : 0.3 + injuryRate;
-  const effContrib2025 =
-    grossMonthlyRub > 0 ? contributions2025MspRub / grossMonthlyRub : 0.15 + injuryRate;
 
   const vacBase = includeVacationReserve ? grossMonthlyRub * vacationRate : 0;
   const vacationReserveMonthlyRub = includeVacationReserve ? round2(vacBase * (1 + effContrib2026)) : 0;
-  const vacationReserve2025Rub = includeVacationReserve ? round2(vacBase * (1 + effContrib2025)) : 0;
 
+  // 12 calendar months of payroll (no 13th-month double-counting via vacation reserve)
   const mspCancellationDeltaMonthlyRub = round2(
-    Math.max(0, contributions2026Rub - contributions2025MspRub + (vacationReserveMonthlyRub - vacationReserve2025Rub))
+    Math.max(0, contributions2026Rub - contributions2025MspRub)
   );
 
   const directOverheadsMonthlyRub = round2(
@@ -165,7 +174,9 @@ export function computeSmrLaborCost2026(input: SmrLaborCost2026Input): SmrLaborC
 
   const crewMonthlyCostRub = round2(totalMonthlyCostPerWorkerRub * crewSize);
   const crewMspCancellationDeltaMonthlyRub = round2(mspCancellationDeltaMonthlyRub * crewSize);
-  const crewMspCancellationDeltaAnnualRub = round2(crewMspCancellationDeltaMonthlyRub * 12);
+  const crewMspCancellationDeltaAnnualRub = round2(
+    Math.max(0, contributions2026Rub - contributions2025MspRub) * crewSize * 12
+  );
   const vacContribOnly = includeVacationReserve ? vacBase * effContrib2026 : 0;
   const taxLoadSharePct =
     totalMonthlyCostPerWorkerRub > 0

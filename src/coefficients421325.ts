@@ -5,7 +5,11 @@
 
 export type WinterTempZone = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
-/** Order № 325/пр winter surcharge rates (% of SMR total) across all 8 RF temperature zones */
+/**
+ * Order № 325/пр (Приказ Минстроя РФ от 25.05.2021 № 325/пр, в ред. от 30.03.2026)
+ * industrial / infrastructure benchmark winter surcharge rates (% of SMR total, Приложение № 1;
+ * residential range is 0.3%–7.3%; territorial zones I–VIII and duration factor k are in Приложение № 4).
+ */
 export const WINTER_325PR_ZONE_RATES_PCT: Readonly<Record<WinterTempZone, number>> = {
   1: 0.6,
   2: 1.5,

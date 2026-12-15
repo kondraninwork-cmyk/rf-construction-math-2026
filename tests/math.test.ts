@@ -124,6 +124,36 @@ describe('coefficients421325 (421/pr & 325/pr)', () => {
     assert.ok(res.preventedDoubleCountRub > 2_000_000);
     assert.equal(WINTER_325PR_ZONE_RATES_PCT[8], 12.1);
   });
+
+  it('applies regional winterDurationCoeff k (Annex 4 to 325/pr, clamped 0.2..1.5)', () => {
+    // Norilsk: VI zone (7.4%) * k=1.5 = 11.1%
+    const norilsk = computeCoefficients421325({
+      laborRub: 3_000_000,
+      machineryRub: 2_000_000,
+      materialsRub: 5_000_000,
+      winterEnabled: true,
+      winterTempZone: 6,
+      winterDurationCoeff: 1.5,
+    });
+    assert.equal(norilsk.winterBaseRatePct, 7.4);
+    assert.equal(norilsk.winterDurationCoeff, 1.5);
+    assert.equal(norilsk.winterRatePct, 11.1);
+    assert.equal(norilsk.surcharge325Rub, 1_110_000);
+
+    // Sevastopol / Sochi: I zone (0.6%) * k=0.2 = 0.12%
+    const sevastopol = computeCoefficients421325({
+      laborRub: 3_000_000,
+      machineryRub: 2_000_000,
+      materialsRub: 5_000_000,
+      winterEnabled: true,
+      winterTempZone: 1,
+      winterDurationCoeff: 0.2,
+    });
+    assert.equal(sevastopol.winterBaseRatePct, 0.6);
+    assert.equal(sevastopol.winterDurationCoeff, 0.2);
+    assert.equal(sevastopol.winterRatePct, 0.12);
+    assert.equal(sevastopol.surcharge325Rub, 12_000);
+  });
 });
 
 describe('penalties44fz (44-FZ / Decree 1042 / Decree 783 / Art. 333)', () => {

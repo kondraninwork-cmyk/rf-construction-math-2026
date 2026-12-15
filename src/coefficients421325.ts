@@ -49,6 +49,8 @@ export interface Coefficients421325Input {
   winterEnabled?: boolean;
   /** RF temperature zone (1..8) */
   winterTempZone?: WinterTempZone;
+  /** Regional winter duration adjustment factor k from Приложение № 4 to Order 325/pr (0.2..1.5, default 1.0) */
+  winterDurationCoeff?: number;
   /** True when coefficients are already embedded inside customer's LSR (triggers double-counting guard) */
   alreadyInLsr?: boolean;
   /** Optional combined safety cap (defaults to 1.50; set 0 to disable) */
@@ -64,6 +66,8 @@ export interface Coefficients421325Result {
   doubleCountGuardTriggered: boolean;
   preventedDoubleCountRub: number;
   surcharge421Rub: number;
+  winterBaseRatePct: number;
+  winterDurationCoeff: number;
   winterRatePct: number;
   surcharge325Rub: number;
   totalAdjustedSmrRub: number;
@@ -139,7 +143,13 @@ export function computeCoefficients421325(
       ? input.winterTempZone
       : 4;
   const winterEnabled = Boolean(input.winterEnabled);
-  const winterRatePct = winterEnabled ? WINTER_325PR_ZONE_RATES_PCT[zone] : 0;
+  const rawK = input.winterDurationCoeff;
+  const winterDurationCoeff =
+    typeof rawK === 'number' && Number.isFinite(rawK)
+      ? Math.round(Math.min(1.5, Math.max(0.2, rawK)) * 100) / 100
+      : 1.0;
+  const winterBaseRatePct = winterEnabled ? WINTER_325PR_ZONE_RATES_PCT[zone] : 0;
+  const winterRatePct = winterEnabled ? round2(winterBaseRatePct * winterDurationCoeff) : 0;
 
   const rawSurcharge421 = round2(
     (round2(laborRub * effLabor) - laborRub) + (round2(machineryRub * effMach) - machineryRub)
@@ -166,6 +176,8 @@ export function computeCoefficients421325(
     doubleCountGuardTriggered,
     preventedDoubleCountRub,
     surcharge421Rub: finalSurcharge421,
+    winterBaseRatePct: doubleCountGuardTriggered ? 0 : winterBaseRatePct,
+    winterDurationCoeff,
     winterRatePct: doubleCountGuardTriggered ? 0 : winterRatePct,
     surcharge325Rub: finalSurcharge325,
     totalAdjustedSmrRub,

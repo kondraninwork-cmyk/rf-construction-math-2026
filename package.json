@@ -1,0 +1,54 @@
+{
+  "name": "rf-construction-math-2026",
+  "version": "1.0.0",
+  "description": "Zero-dependency TypeScript math library for 2026 Russian construction economics: VAT 22% vs USN 5%/7%, Stop-Torgi break-even, Orders 421/pr & 325/pr coefficients, 44-FZ penalties (Decree 1042 & 783), and 2026 SMR hourly labor cost (MSP 30% reform).",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json",
+    "test": "npm run build && tsc -p tsconfig.test.json && node --test dist-tests/tests/*.test.js"
+  },
+  "keywords": [
+    "construction",
+    "russia",
+    "rf-2026",
+    "vat-22",
+    "nds-22",
+    "usn",
+    "44-fz",
+    "223-fz",
+    "421-pr",
+    "325-pr",
+    "stop-torgi",
+    "smeta",
+    "smr",
+    "enki-ai",
+    "typescript"
+  ],
+  "author": "ENKI: Construction <kondranin@enki-ai.ru> (https://enki-ai.ru)",
+  "license": "MIT",
+  "homepage": "https://enki-ai.ru",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kondraninwork-cmyk/rf-construction-math-2026.git"
+  },
+  "bugs": {
+    "email": "kondranin@enki-ai.ru"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
